@@ -33,6 +33,11 @@ namespace XmasTreePet
                 Environment.ExitCode = SelfTestPreviewGenerator.RunSelfTestAndRenderPreview(args[1], args[2]);
                 return;
             }
+            if (args != null && args.Length >= 2 && args[0] == "--integration-verify")
+            {
+                Environment.ExitCode = SelfTestPreviewGenerator.RunEndToEndIntegrationVerify(args[1]);
+                return;
+            }
 
             // Terminate older running XmasTreePet instance cleanly if user re-launches
             try

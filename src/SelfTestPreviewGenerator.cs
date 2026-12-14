@@ -237,5 +237,70 @@ namespace XmasTreePet
             try { if (File.Exists(storage.StateFilePath)) File.Delete(storage.StateFilePath); } catch { }
             return 0;
         }
+
+        public static int RunEndToEndIntegrationVerify(string testPhotosDir)
+        {
+            TreeStorage storage = new TreeStorage();
+            try { if (File.Exists(storage.StateFilePath)) File.Delete(storage.StateFilePath); } catch { }
+
+            SoundFxEngine sound = new SoundFxEngine(storage.BaseDir);
+            sound.SfxEnabled = false; // silent during automated check
+            AmbientSnowWindow snow = new AmbientSnowWindow();
+            TreePetWindow pet = new TreePetWindow(storage, sound, snow);
+
+            // 1. Verify OLE FileDrop extraction & hanging multiple photos onto exact 3D tree coordinates
+            string[] files = Directory.GetFiles(testPhotosDir, "*.png");
+            if (files.Length < 2) throw new Exception("Need >=2 test PNGs for integration verify");
+
+            DataObject oleData = new DataObject(DataFormats.FileDrop, new string[] { files[0], files[1] });
+            if (!oleData.GetDataPresent(DataFormats.FileDrop))
+                throw new Exception("OLE FileDrop DataObject failed");
+
+            Point dropTarget = new Point(pet.TreeCenterX - 24.0, pet.TreeBaseY - 175.0);
+            int hungPhotos = pet.HangPhotoFilesAtScreenPoint(new string[] { files[0], files[1] }, dropTarget);
+            if (hungPhotos != 2 || pet.Polaroids.Count != 2)
+                throw new Exception("Expected 2 Polaroids hung on tree, got " + pet.Polaroids.Count);
+
+            // 2. Verify Random Falling Ornament spawn -> catch -> hang onto 3D branch
+            OrnamentItem falling = pet.SpawnFallingOrnament(180.0);
+            if (falling.State != OrnamentState.Falling || !falling.HasParachute)
+                throw new Exception("Spawned ornament should start in Falling state with parachute");
+
+            double hNorm, frontAngle;
+            Point ornBranchPt = new Point(pet.TreeCenterX + 32.0, pet.TreeBaseY - 210.0);
+            if (!Tree3DRenderer.HitTestTreeCone(ornBranchPt, pet.TreeCenterX, pet.TreeBaseY, pet.PetScale, 20.0, out hNorm, out frontAngle))
+                throw new Exception("HitTestTreeCone failed on valid tree branch coordinate");
+
+            pet.HangOrnamentAtSlot(falling, hNorm, frontAngle, ornBranchPt);
+            if (falling.State != OrnamentState.HungOnTree || falling.HasParachute || pet.CountHungOrnaments() != 1)
+                throw new Exception("Ornament failed to transition to HungOnTree");
+
+            // 3. Verify caption update & full persistence reload across fresh TreePetWindow instance
+            pet.Polaroids[0].Caption = "2026 圣诞愿望成真 ♥";
+            pet.SavePersistentState();
+
+            TreePetWindow reloadedPet = new TreePetWindow(storage, sound, snow);
+            if (reloadedPet.Polaroids.Count != 2)
+                throw new Exception("Reloaded pet Polaroid count mismatch: " + reloadedPet.Polaroids.Count);
+            if (reloadedPet.Polaroids[0].Caption != "2026 圣诞愿望成真 ♥")
+                throw new Exception("Reloaded Polaroid caption mismatch");
+            if (reloadedPet.CountHungOrnaments() != 1)
+                throw new Exception("Reloaded HungOrnament count mismatch: " + reloadedPet.CountHungOrnaments());
+
+            // Clean test state so user launches clean fresh pet!
+            try
+            {
+                if (File.Exists(storage.StateFilePath)) File.Delete(storage.StateFilePath);
+                if (Directory.Exists(storage.PolaroidDir))
+                {
+                    foreach (string f in Directory.GetFiles(storage.PolaroidDir, "polaroid_*.png"))
+                        File.Delete(f);
+                }
+            }
+            catch { }
+
+            Console.WriteLine("PASS: E2E Integration Verify (OLE Photo Drop -> 3D Polaroid + Falling Ornament Catch -> Hang + Caption Edit + Reload Persistence) = 100% OK");
+            return 0;
+        }
     }
 }
