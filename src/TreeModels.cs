@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.Serialization;
+using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -270,16 +272,36 @@ namespace XmasTreePet
 
     public class TreeStorage
     {
+        private static readonly string[] WebOrnamentIds = new string[]
+        {
+            "bell", "ginger", "cane", "bauble", "bow", "stocking",
+            "snowflake", "reindeer", "gift", "star", "pinecone", "wreath"
+        };
+
         public readonly string BaseDir;
         public readonly string PolaroidDir;
         public readonly string StateFilePath;
+        public readonly string WebSyncJsPath;
+        private readonly Dictionary<string, string> _jpegDataUrlCache = new Dictionary<string, string>();
 
-        public TreeStorage()
+        public TreeStorage() : this(null)
         {
-            string exeDir = AppDomain.CurrentDomain.BaseDirectory;
-            BaseDir = Path.Combine(exeDir, "TreeData");
+        }
+
+        public TreeStorage(string customBaseDir)
+        {
+            if (!string.IsNullOrEmpty(customBaseDir))
+            {
+                BaseDir = customBaseDir;
+            }
+            else
+            {
+                string exeDir = AppDomain.CurrentDomain.BaseDirectory;
+                BaseDir = Path.Combine(exeDir, "TreeData");
+            }
             PolaroidDir = Path.Combine(BaseDir, "polaroids");
             StateFilePath = Path.Combine(BaseDir, "tree_state.xml");
+            WebSyncJsPath = Path.Combine(BaseDir, "desktop_pet_sync.js");
             Directory.CreateDirectory(BaseDir);
             Directory.CreateDirectory(PolaroidDir);
         }
@@ -376,6 +398,154 @@ namespace XmasTreePet
                 {
                     ser.WriteObject(xw, dto);
                 }
+                ExportWeb3DSyncBridge(dto);
+            }
+            catch { }
+        }
+
+        private string GetCachedJpegDataUrl(string savedFileName)
+        {
+            if (string.IsNullOrEmpty(savedFileName)) return null;
+            string cached;
+            if (_jpegDataUrlCache.TryGetValue(savedFileName, out cached))
+                return cached;
+
+            string full = Path.Combine(PolaroidDir, savedFileName);
+            if (!File.Exists(full)) return null;
+
+            try
+            {
+                byte[] raw = File.ReadAllBytes(full);
+                using (MemoryStream msIn = new MemoryStream(raw))
+                {
+                    BitmapDecoder dec = BitmapDecoder.Create(msIn, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+                    if (dec.Frames == null || dec.Frames.Count == 0) return null;
+                    JpegBitmapEncoder jpg = new JpegBitmapEncoder();
+                    jpg.QualityLevel = 88;
+                    jpg.Frames.Add(BitmapFrame.Create(dec.Frames[0]));
+                    using (MemoryStream msOut = new MemoryStream())
+                    {
+                        jpg.Save(msOut);
+                        string b64 = "data:image/jpeg;base64," + Convert.ToBase64String(msOut.ToArray());
+                        _jpegDataUrlCache[savedFileName] = b64;
+                        return b64;
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string EscapeJsString(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            StringBuilder sb = new StringBuilder(s.Length + 8);
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                switch (c)
+                {
+                    case '\\': sb.Append("\\\\"); break;
+                    case '"': sb.Append("\\\""); break;
+                    case '\r': break;
+                    case '\n': sb.Append("\\n"); break;
+                    default: sb.Append(c); break;
+                }
+            }
+            return sb.ToString();
+        }
+
+        public void ExportWeb3DSyncBridge(SavedTreeStateDto dto)
+        {
+            if (dto == null) return;
+            try
+            {
+                string webTheme = "gold";
+                if (dto.ThemeIndex == 2) webTheme = "pink";
+                else if (dto.ThemeIndex == 3) webTheme = "cyber";
+
+                string webTopper = (dto.TopperIndex == 1) ? "heart" : "star";
+
+                StringBuilder sig = new StringBuilder();
+                sig.Append(webTheme).Append('|').Append(webTopper);
+
+                StringBuilder polJson = new StringBuilder();
+                polJson.Append('[');
+                int writtenPols = 0;
+                if (dto.Polaroids != null)
+                {
+                    for (int i = 0; i < dto.Polaroids.Count; i++)
+                    {
+                        SavedPolaroidDto p = dto.Polaroids[i];
+                        string dataUrl = GetCachedJpegDataUrl(p.SavedFileName);
+                        if (string.IsNullOrEmpty(dataUrl)) continue;
+
+                        if (writtenPols > 0) polJson.Append(',');
+                        string hStr = p.HNorm.ToString("F4", CultureInfo.InvariantCulture);
+                        string tStr = p.Theta.ToString("F4", CultureInfo.InvariantCulture);
+                        string tiltStr = p.TiltBias.ToString("F4", CultureInfo.InvariantCulture);
+                        string capEsc = EscapeJsString(p.Caption ?? "");
+                        string idEsc = EscapeJsString(p.Id ?? ("p" + i));
+
+                        sig.Append("|P:").Append(idEsc).Append(':').Append(capEsc).Append(':').Append(hStr).Append(':').Append(tStr);
+
+                        polJson.Append("{\"id\":\"").Append(idEsc)
+                               .Append("\",\"caption\":\"").Append(capEsc)
+                               .Append("\",\"hNorm\":").Append(hStr)
+                               .Append(",\"theta\":").Append(tStr)
+                               .Append(",\"tilt\":").Append(tiltStr)
+                               .Append(",\"dataUrl\":\"").Append(dataUrl)
+                               .Append("\"}");
+                        writtenPols++;
+                    }
+                }
+                polJson.Append(']');
+
+                StringBuilder ornJson = new StringBuilder();
+                ornJson.Append('[');
+                int writtenOrns = 0;
+                if (dto.HungOrnaments != null)
+                {
+                    for (int i = 0; i < dto.HungOrnaments.Count; i++)
+                    {
+                        SavedOrnamentDto o = dto.HungOrnaments[i];
+                        int kIdx = Math.Max(0, Math.Min(WebOrnamentIds.Length - 1, o.Kind));
+                        string kindId = WebOrnamentIds[kIdx];
+                        string hStr = o.HNorm.ToString("F4", CultureInfo.InvariantCulture);
+                        string tStr = o.Theta.ToString("F4", CultureInfo.InvariantCulture);
+                        string idEsc = EscapeJsString(o.Id ?? ("o" + i));
+
+                        if (writtenOrns > 0) ornJson.Append(',');
+                        sig.Append("|O:").Append(idEsc).Append(':').Append(kindId).Append(':').Append(hStr).Append(':').Append(tStr);
+
+                        ornJson.Append("{\"id\":\"").Append(idEsc)
+                               .Append("\",\"kindId\":\"").Append(kindId)
+                               .Append("\",\"hNorm\":").Append(hStr)
+                               .Append(",\"theta\":").Append(tStr)
+                               .Append("}");
+                        writtenOrns++;
+                    }
+                }
+                ornJson.Append(']');
+
+                StringBuilder js = new StringBuilder(polJson.Length + ornJson.Length + 512);
+                js.AppendLine("// Auto-generated by XmasTreePet Desktop Pet for zero-CORS file:/// 3D WebGL sync");
+                js.Append("window.__XMAS_DESKTOP_SYNC = {");
+                js.Append("\"signature\":\"").Append(EscapeJsString(sig.ToString())).Append("\",");
+                js.Append("\"updatedAt\":").Append(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)).Append(',');
+                js.Append("\"theme\":\"").Append(webTheme).Append("\",");
+                js.Append("\"topper\":\"").Append(webTopper).Append("\",");
+                js.Append("\"polaroids\":").Append(polJson.ToString()).Append(',');
+                js.Append("\"ornaments\":").Append(ornJson.ToString());
+                js.AppendLine("};");
+                js.AppendLine("if (typeof window.__applyDesktopPetSync === 'function') { window.__applyDesktopPetSync(window.__XMAS_DESKTOP_SYNC); }");
+
+                string tmpPath = WebSyncJsPath + ".tmp";
+                File.WriteAllText(tmpPath, js.ToString(), new UTF8Encoding(false));
+                if (File.Exists(WebSyncJsPath)) File.Delete(WebSyncJsPath);
+                File.Move(tmpPath, WebSyncJsPath);
             }
             catch { }
         }

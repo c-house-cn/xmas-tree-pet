@@ -593,7 +593,19 @@ namespace XmasTreePet
             string trimmed = rawName.Trim();
             string lower = trimmed.ToLowerInvariant();
             if (lower.StartsWith("微信图片") || lower.StartsWith("mmexport") || lower.StartsWith("img_") ||
-                lower.StartsWith("dsc") || lower.StartsWith("screenshot") || trimmed.Length > 20)
+                lower.StartsWith("dsc") || lower.StartsWith("screenshot"))
+            {
+                return DateTime.Now.ToString("MM.dd") + " · 圣诞记忆 ♥";
+            }
+            // Strip leading numbering prefix like "01_" / "05_" and verbose suffix words for cleaner Polaroid look
+            int idx = 0;
+            while (idx < trimmed.Length && char.IsDigit(trimmed[idx])) idx++;
+            if (idx > 0 && idx < trimmed.Length && (trimmed[idx] == '_' || trimmed[idx] == '-' || trimmed[idx] == '.' || trimmed[idx] == ' '))
+            {
+                trimmed = trimmed.Substring(idx + 1).Trim();
+            }
+            trimmed = trimmed.Replace("第一视角手持自拍", "").Replace("随手自拍", "").Replace("随手拍", "").Replace("贴脸自拍", "").Replace("夜景自拍", "").Replace("自拍", "").Replace("_", " · ").Trim(' ', '·');
+            if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 20)
             {
                 return DateTime.Now.ToString("MM.dd") + " · 圣诞记忆 ♥";
             }
@@ -1119,10 +1131,14 @@ namespace XmasTreePet
 
                 if (htmlPath != null)
                 {
+                    // Export latest Polaroids, captions, hung ornaments & theme to desktop_pet_sync.js right before opening HTML!
+                    SavePersistentState();
                     ProcessStartInfo psi = new ProcessStartInfo(htmlPath);
                     psi.UseShellExecute = true;
                     Process.Start(psi);
-                    ShowToast("🌌 已在浏览器开启全屏 3D 粒子圣诞树展厅！");
+                    ShowToast(Polaroids.Count > 0
+                        ? string.Format("🌌 已同步树上 {0} 张拍立得至全屏 3D 圣诞树！", Polaroids.Count)
+                        : "🌌 已在浏览器开启全屏 3D 粒子圣诞树展厅！");
                 }
                 else
                 {
@@ -1252,6 +1268,9 @@ namespace XmasTreePet
                     Ornaments.Add(o);
                 }
             }
+
+            // Immediately refresh desktop_pet_sync.js bridge on startup so open HTML tabs sync right away
+            Storage.ExportWeb3DSyncBridge(dto);
         }
     }
 }

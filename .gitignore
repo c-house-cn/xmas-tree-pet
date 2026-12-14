@@ -1,5 +1,6 @@
 dist/TreeData/
 TreeData/
+**/desktop_pet_sync.js
 *.user
 *.suo
 .DS_Store

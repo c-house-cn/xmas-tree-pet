@@ -619,7 +619,7 @@
   <canvas id="overlayScene"></canvas>
   <div class="bottom-scrim"></div>
 
-  <div class="top-hint">📸 直接把图片拖到圣诞树上挂成拍立得 · 🎁 抓住空中随机掉落装饰品拖上树 · 拖动旋转 / 双击星云展开</div>
+  <div class="top-hint">🔗 已联动桌面桌宠实时同步拍立得 · 📸 也可直接拖入图片挂树 · 🎁 抓飘落挂饰上树 · 双击星云展开</div>
   <div id="dropBanner" class="drop-banner">📸 松开鼠标，将照片变成拍立得挂在当前树枝上 ✨</div>
   <div id="toast" class="toast"></div>
 
@@ -2318,7 +2318,7 @@
 
       function setPolaroidItems(items) {
         photoFrames = [];
-        const list = items.slice(0, 18);
+        const list = items.slice(0, 48);
         list.forEach((item, idx) => {
           const img = new Image();
           img.src = item.url;
@@ -2370,7 +2370,7 @@
       }
 
       function layoutPhotoFrames(files) {
-        const list = Array.from(files).slice(0, 18);
+        const list = Array.from(files).slice(0, 48);
         if (!list.length) return;
         const items = list.map((file, i) => ({
           url: URL.createObjectURL(file),
@@ -2705,32 +2705,34 @@
             const isHovered = hoverPhoto === pf;
 
             if (sFrac < 0.24) {
-              // TREE MODE UPGRADE: Visible Tactile Hanging Polaroid Photo Cards clipped right onto 3D branches!
-              const isBackSide = p.depth > camDist + 24;
-              const cardVis = isHovered ? 1.0 : (isBackSide ? 0.32 : 0.98);
+              // TREE MODE UPGRADE: Visible Tactile Hanging Polaroid Cards with smooth 3D back-core occlusion (zero grey empty boxes!)
+              const backFade = 1.0 - Math.max(0, Math.min(1, (p.depth - (camDist + 10)) / 42.0));
+              const cardVis = isHovered ? 1.0 : (0.98 * backFade);
+              if (cardVis <= 0.03 && !pf.isBeingDragged) { pf.screenRect = null; continue; }
+
               const natW = pf.img.naturalWidth || 1;
               const natH = pf.img.naturalHeight || 1;
               const imgRatio = Math.max(0.72, Math.min(1.38, natW / natH));
               const devPop = pf.devPop || 1.0;
               const hoverBoost = (isHovered ? 1.24 : 1.0) * devPop;
-              const baseSz = (isPortrait ? 44 : 54) * p.scale * hoverBoost;
+              const baseSz = (isPortrait ? 46 : 58) * p.scale * hoverBoost;
               const imgW = imgRatio >= 1 ? baseSz * 0.92 : baseSz * 0.92 * imgRatio;
               const imgH = imgRatio >= 1 ? (baseSz * 0.92) / imgRatio : baseSz * 0.92;
               const pad = Math.max(3.6, Math.max(imgW, imgH) * 0.095);
               const cardW = imgW + pad * 2;
-              const cardH = imgH + pad * 3.5;
+              const cardH = imgH + pad * 3.45;
 
               const drawX = pf.isBeingDragged ? pf.dragX : p.sx;
               const drawY = pf.isBeingDragged ? pf.dragY : (p.sy + cardH * 0.42);
-              pf.screenRect = isBackSide ? null : { x: drawX - cardW * 0.56, y: drawY - cardH * 0.56, w: cardW * 1.12, h: cardH * 1.12 };
+              pf.screenRect = (backFade < 0.35 && !pf.isBeingDragged) ? null : { x: drawX - cardW * 0.56, y: drawY - cardH * 0.56, w: cardW * 1.12, h: cardH * 1.12 };
 
               ovCtx.save();
               ovCtx.globalCompositeOperation = 'source-over';
-              ovCtx.globalAlpha = cardVis * bellFade * fade;
+              ovCtx.globalAlpha = (pf.isBeingDragged ? 1.0 : cardVis) * bellFade * fade;
 
               // Golden hanging cord connected to 3D tree branch
               if (!pf.isBeingDragged) {
-                ovCtx.strokeStyle = hexToRgba('#ffd984', isBackSide ? 0.4 : 0.9);
+                ovCtx.strokeStyle = hexToRgba('#ffd984', 0.9);
                 ovCtx.lineWidth = Math.max(1.0, 1.35 * p.scale);
                 ovCtx.beginPath();
                 ovCtx.moveTo(p.sx, p.sy - 3 * p.scale);
@@ -2756,24 +2758,23 @@
               ovCtx.lineWidth = isHovered ? 1.8 : 0.9;
               ovCtx.strokeRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
 
-              if (!isBackSide) {
-                drawImageCover(ovCtx, pf.img, -imgW * 0.5, -cardH * 0.5 + pad, imgW, imgH);
-                if (pf.flashAlpha && pf.flashAlpha > 0.01) {
-                  ovCtx.fillStyle = `rgba(255, 250, 238, ${pf.flashAlpha.toFixed(3)})`;
-                  ovCtx.fillRect(-imgW * 0.5, -cardH * 0.5 + pad, imgW, imgH);
-                }
-                ovCtx.strokeStyle = 'rgba(150, 125, 90, 0.25)';
-                ovCtx.lineWidth = 0.7;
-                ovCtx.strokeRect(-imgW * 0.5, -cardH * 0.5 + pad, imgW, imgH);
+              drawImageCover(ovCtx, pf.img, -imgW * 0.5, -cardH * 0.5 + pad, imgW, imgH);
+              if (pf.flashAlpha && pf.flashAlpha > 0.01) {
+                ovCtx.fillStyle = `rgba(255, 250, 238, ${pf.flashAlpha.toFixed(3)})`;
+                ovCtx.fillRect(-imgW * 0.5, -cardH * 0.5 + pad, imgW, imgH);
+              }
+              ovCtx.strokeStyle = 'rgba(150, 125, 90, 0.25)';
+              ovCtx.lineWidth = 0.7;
+              ovCtx.strokeRect(-imgW * 0.5, -cardH * 0.5 + pad, imgW, imgH);
 
-                if (pf.caption && cardW >= 32) {
-                  ovCtx.fillStyle = '#4a3826';
-                  ovCtx.font = `${Math.max(7, Math.min(11, cardW * 0.135)).toFixed(1)}px "Segoe Print", "KaiTi", "STKaiti", sans-serif`;
-                  ovCtx.textAlign = 'center';
-                  ovCtx.textBaseline = 'middle';
-                  const capText = pf.caption.length > 12 ? pf.caption.slice(0, 11) + '…' : pf.caption;
-                  ovCtx.fillText(capText, 0, -cardH * 0.5 + pad + imgH + (cardH - pad - imgH) * 0.52);
-                }
+              const dispCap = cleanDisplayCaption(pf.caption);
+              if (dispCap && cardW >= 32) {
+                ovCtx.fillStyle = '#4a3826';
+                ovCtx.font = `${Math.max(6.8, Math.min(10.8, cardW * 0.128)).toFixed(1)}px "Segoe Print", "KaiTi", "STKaiti", sans-serif`;
+                ovCtx.textAlign = 'center';
+                ovCtx.textBaseline = 'middle';
+                const capText = dispCap.length > 11 ? dispCap.slice(0, 10) + '…' : dispCap;
+                ovCtx.fillText(capText, 0, -cardH * 0.5 + pad + imgH + (cardH - pad - imgH) * 0.52);
               }
 
               // Golden mini wooden clip at top center of Polaroid
@@ -3341,7 +3342,7 @@
       btnGesture.addEventListener('click', startGestureControl);
 
 
-      // ==================== UPGRADE: Drag Image -> 3D Hanging Polaroid + Falling Ornaments Decoration ====================
+      // ==================== UPGRADE: Live Desktop Pet Sync + Drag Image -> 3D Polaroid + Falling Ornaments ====================
       const ORNAMENT_TYPES = [
         { id: 'bell',      name: '鎏金铃铛',   color: '#ffd66b', accent: '#e63946' },
         { id: 'ginger',    name: '微笑姜饼人', color: '#c97e3d', accent: '#fff6e8' },
@@ -3357,6 +3358,15 @@
         { id: 'wreath',    name: '冬青浆果花环', color: '#2b9355', accent: '#e63946' }
       ];
 
+      function cleanDisplayCaption(raw) {
+        if (!raw) return '';
+        let s = String(raw).trim();
+        s = s.replace(/^\d{1,3}[_\-\.\s]+/, '');
+        s = s.replace(/第一视角手持自拍|随手自拍|随手拍|贴脸自拍|夜景自拍|自拍/g, '');
+        s = s.replace(/_/g, '·').replace(/^·+|·+$/g, '').trim();
+        return s || String(raw).trim();
+      }
+
       const ornaments = [];
       let ornSpawnTimer = 1.5;
       let ornBag = [];
@@ -3367,6 +3377,159 @@
       let fileHoverPt = { x: 0, y: 0 };
       const dropBannerEl = document.getElementById('dropBanner');
       const modalCaptionInput = document.getElementById('modalCaptionInput');
+
+      // Cache decoded Image instances by ID/URL so live hot-sync from Desktop Pet never flickers!
+      const desktopImgCache = new Map();
+      let lastDesktopSyncSig = null;
+      let hasDesktopPetBridge = false;
+
+      function computeScatterCoords(idx, total) {
+        const ring = Math.floor(idx / 8);
+        const slot = idx % 8;
+        const ang = (slot / Math.min(8, Math.max(1, total))) * Math.PI * 2 + ring * 0.42;
+        const radX = 330 + ring * 105;
+        const radY = 145 + ring * 55;
+        const sx = Math.cos(ang) * radX;
+        const sy = Math.sin(ang) * radY + ((idx % 2 === 0) ? -22 : 26);
+        const sz = -145 + (idx % 3) * 42;
+        const msx = Math.sin(idx * 1.52 + 0.5) * 115;
+        const msy = -255 + (idx / Math.max(1, total - 1)) * 450;
+        const msz = -115 + (idx % 3) * 32;
+        return { sx, sy, sz, msx, msy, msz };
+      }
+
+      // Live Zero-CORS Bridge Receiver called whenever desktop_pet_sync.js loads!
+      window.__applyDesktopPetSync = function(sync) {
+        if (!sync || typeof sync !== 'object') return;
+        hasDesktopPetBridge = true;
+        if (sync.signature && sync.signature === lastDesktopSyncSig) return;
+        const isFirstSync = (lastDesktopSyncSig === null);
+        lastDesktopSyncSig = sync.signature || String(sync.updatedAt || Date.now());
+
+        if (sync.topper && (sync.topper === 'star' || sync.topper === 'heart') && sync.topper !== topperMode) {
+          setTopper(sync.topper);
+        }
+        if (isFirstSync && sync.theme && THEMES[sync.theme] && sync.theme !== currentThemeKey) {
+          applyTheme(sync.theme);
+        }
+
+        // 1. Sync Polaroid Photos & exact 3D (hNorm, theta) coordinates from Desktop Pet!
+        if (Array.isArray(sync.polaroids)) {
+          if (sync.polaroids.length > 0) {
+            const total = sync.polaroids.length;
+            const nextFrames = [];
+            sync.polaroids.forEach((sp, idx) => {
+              const cacheKey = (sp.id || idx) + '_' + (sp.dataUrl ? sp.dataUrl.length : 0);
+              let img = desktopImgCache.get(cacheKey);
+              if (!img) {
+                img = new Image();
+                img.src = sp.dataUrl;
+                desktopImgCache.set(cacheKey, img);
+              }
+              const hNorm = Math.max(0.12, Math.min(0.88, Number(sp.hNorm) || 0.48));
+              const theta = Number(sp.theta) || 0;
+              const ty = TREE_TOP_Y + hNorm * TREE_HEIGHT;
+              const coneR = hNorm * TREE_RADIUS * 1.06 + 8;
+              const tx = Math.sin(theta) * coneR;
+              const tz = -Math.cos(theta) * coneR;
+              const sc = computeScatterCoords(idx, total);
+
+              nextFrames.push({
+                id: sp.id,
+                img,
+                url: sp.dataUrl,
+                dataUrl: sp.dataUrl,
+                isUserDropped: true,
+                isSyncedFromPet: true,
+                caption: cleanDisplayCaption(sp.caption) || '圣诞回忆 ♥',
+                tx, ty, tz,
+                sx: sc.sx, sy: sc.sy, sz: sc.sz,
+                msx: sc.msx, msy: sc.msy, msz: sc.msz,
+                tilt: Number(sp.tilt) || 0,
+                flashAlpha: isFirstSync ? 0 : 0.45,
+                devPop: isFirstSync ? 1.0 : 1.18,
+                pendulum: 0,
+                pendulumVel: 0,
+                screenRect: null,
+                depth: 9999
+              });
+            });
+            photoFrames = nextFrames;
+            document.getElementById('btnPhotos').classList.add('active');
+          } else if (!isFirstSync) {
+            photoFrames = [];
+            document.getElementById('btnPhotos').classList.remove('active');
+          }
+        }
+
+        // 2. Sync Hung Ornaments from Desktop Pet (keeping currently falling/resting unhung ornaments intact!)
+        if (Array.isArray(sync.ornaments)) {
+          for (let i = ornaments.length - 1; i >= 0; i--) {
+            if (ornaments[i].mode === 'hung' && ornaments[i].fromDesktopPet) {
+              ornaments.splice(i, 1);
+            }
+          }
+          sync.ornaments.forEach((so) => {
+            const spec = ORNAMENT_TYPES.find(t => t.id === so.kindId) || ORNAMENT_TYPES[0];
+            const hNorm = Math.max(0.10, Math.min(0.91, Number(so.hNorm) || 0.5));
+            const theta = Number(so.theta) || 0;
+            const ty = TREE_TOP_Y + hNorm * TREE_HEIGHT;
+            const coneR = hNorm * TREE_RADIUS * 1.05 + 6;
+            const tx = Math.sin(theta) * coneR;
+            const tz = -Math.cos(theta) * coneR;
+            ornaments.push({
+              uid: so.id || Math.random().toString(36).slice(2),
+              fromDesktopPet: true,
+              spec,
+              mode: 'hung',
+              x: 0, y: 0, vy: 0, phase: 0, restAge: 0,
+              tx, ty, tz, hNorm,
+              pendulum: 0, pendulumVel: 0, popScale: 1,
+              screenRect: null, depth: 0
+            });
+          });
+        }
+
+        const pCount = Array.isArray(sync.polaroids) ? sync.polaroids.length : 0;
+        const oCount = Array.isArray(sync.ornaments) ? sync.ornaments.length : 0;
+        if (pCount > 0 || oCount > 0) {
+          showToast(`🔗 已同步桌面桌宠的 ${pCount} 张拍立得与 ${oCount} 件挂饰 ✨`, 2800);
+        }
+      };
+
+      // Poll local desktop_pet_sync.js via <script> tag (100% immune to file:/// fetch CORS!)
+      let activeSyncProbe = false;
+      function probeDesktopSyncScript() {
+        if (activeSyncProbe) return;
+        // Skip polling on public https:// GitHub Pages to avoid unnecessary 404 requests
+        if (location.protocol === 'https:' && location.hostname.endsWith('github.io')) return;
+        activeSyncProbe = true;
+        const stamp = Date.now();
+        const paths = [
+          `./dist/TreeData/desktop_pet_sync.js?t=${stamp}`,
+          `./TreeData/desktop_pet_sync.js?t=${stamp}`
+        ];
+
+        function tryLoad(idx) {
+          if (idx >= paths.length) {
+            activeSyncProbe = false;
+            return;
+          }
+          const s = document.createElement('script');
+          s.async = true;
+          s.src = paths[idx];
+          s.onload = () => {
+            s.remove();
+            activeSyncProbe = false;
+          };
+          s.onerror = () => {
+            s.remove();
+            tryLoad(idx + 1);
+          };
+          document.head.appendChild(s);
+        }
+        tryLoad(0);
+      }
 
       function ensureSfxCtx() {
         if (!audioCtx) {
@@ -3421,7 +3584,7 @@
         const ry = (clientY - cy) / approxScale;
         const rawH = (ry - TREE_TOP_Y) / TREE_HEIGHT;
         const onConeY = rawH >= -0.06 && rawH <= 1.06;
-        const hNorm = Math.max(0.13, Math.min(0.90, rawH));
+        const hNorm = Math.max(0.13, Math.min(0.88, rawH));
         const coneR = hNorm * TREE_RADIUS * 1.05 + 8;
         const rawRx = (clientX - cx) / approxScale;
         const onConeX = Math.abs(rawRx) <= coneR + 46;
@@ -3453,7 +3616,7 @@
         ornaments.push({
           uid: Math.random().toString(36).slice(2),
           spec,
-          mode: 'falling', // falling | resting | dragging | hung
+          mode: 'falling',
           x: state.width * 0.5 + rand(-spread, spread),
           y: startY,
           vy: rand(46, 72),
@@ -3473,10 +3636,10 @@
       document.getElementById('btnDropOrnaments').addEventListener('click', () => summonOrnamentShower(4));
 
       function drawOrnamentVector(ctx, spec, x, y, r, angle, hasChute, hasCord, hovered, alpha) {
+        if (alpha <= 0.02) return;
         ctx.save();
         ctx.globalAlpha = alpha;
 
-        // Festive halo
         const hg = ctx.createRadialGradient(x, y, 1, x, y, r * (hovered ? 2.2 : 1.65));
         hg.addColorStop(0, hexToRgba(spec.color, hovered ? 0.55 : 0.32));
         hg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -3599,10 +3762,8 @@
         ctx.restore();
       }
 
-      // Hook into renderStep by wrapping ovCtx pass via requestAnimationFrame companion overlay update
       const _origRenderStep = renderStep;
       renderStep = function(dt) {
-        // Step Polaroid flash & spring physics before drawing
         for (let i = 0; i < photoFrames.length; i++) {
           const pf = photoFrames[i];
           if (pf.flashAlpha && pf.flashAlpha > 0) pf.flashAlpha = Math.max(0, pf.flashAlpha - dt * 1.6);
@@ -3613,7 +3774,6 @@
 
         _origRenderStep(dt);
 
-        // Periodic falling ornaments
         ornSpawnTimer -= dt;
         if (ornSpawnTimer <= 0) {
           spawnFallingOrnament(-28);
@@ -3655,7 +3815,6 @@
           }
         }
 
-        // Draw Hung Ornaments (3D projected) + Falling/Resting/Dragging Ornaments
         const sVis = Math.max(0, 1 - state.scatter * 2.2);
         for (let i = 0; i < ornaments.length; i++) {
           const o = ornaments[i];
@@ -3664,11 +3823,12 @@
             if (sVis <= 0.02) { o.screenRect = null; continue; }
             const p = projectPoint(o.tx, o.ty, o.tz, sinY, cosY, sinX, cosX, fov, camDist, cx, cy);
             if (!p) { o.screenRect = null; continue; }
-            const isBack = p.depth > camDist + 22;
+            const backFade = 1.0 - Math.max(0, Math.min(1, (p.depth - (camDist + 10)) / 38.0));
+            if (backFade <= 0.03) { o.screenRect = null; continue; }
             const r = 13.5 * p.scale * o.popScale * (hov ? 1.24 : 1);
-            drawOrnamentVector(ovCtx, o.spec, p.sx, p.sy + r * 0.5, r, o.pendulum + Math.sin(state.time * 2 + i) * 0.06, false, true, hov, (isBack ? 0.34 : 0.98) * sVis);
+            drawOrnamentVector(ovCtx, o.spec, p.sx, p.sy + r * 0.5, r, o.pendulum + Math.sin(state.time * 2 + i) * 0.06, false, true, hov, 0.98 * backFade * sVis);
             o.depth = p.depth;
-            o.screenRect = isBack ? null : { x: p.sx - r * 1.4, y: p.sy - r * 0.9, w: r * 2.8, h: r * 2.8 };
+            o.screenRect = backFade < 0.35 ? null : { x: p.sx - r * 1.4, y: p.sy - r * 0.9, w: r * 2.8, h: r * 2.8 };
           } else {
             const r = 16.5 * o.popScale * (hov ? 1.22 : 1);
             const fade = o.mode === 'resting' && o.restAge > 30 ? Math.max(0, 1 - (o.restAge - 30) / 6) : 1;
@@ -3679,7 +3839,6 @@
           }
         }
 
-        // Draw Live Golden Polaroid Ghost Frame when dragging local image files over the tree!
         if (isFileHovering) {
           ovCtx.save();
           ovCtx.translate(fileHoverPt.x, fileHoverPt.y + 18);
@@ -3697,18 +3856,17 @@
         }
       };
 
-      // Persistent Storage for User Polaroids & Hung Ornaments
       const SAVE_KEY_ORN = 'xmas_tree_pet_ornaments_v1';
       const SAVE_KEY_POL = 'xmas_tree_pet_polaroids_v1';
 
       function saveDecorationsLocal() {
         try {
-          const hungOrns = ornaments.filter(o => o.mode === 'hung').map(o => ({
+          const hungOrns = ornaments.filter(o => o.mode === 'hung' && !o.fromDesktopPet).map(o => ({
             id: o.spec.id, tx: o.tx, ty: o.ty, tz: o.tz, hNorm: o.hNorm
           }));
           localStorage.setItem(SAVE_KEY_ORN, JSON.stringify(hungOrns));
 
-          const userPols = photoFrames.filter(p => p.isUserDropped).slice(-14).map(p => ({
+          const userPols = photoFrames.filter(p => p.isUserDropped && !p.isSyncedFromPet).slice(-24).map(p => ({
             url: p.dataUrl || p.url, caption: p.caption, tx: p.tx, ty: p.ty, tz: p.tz, tilt: p.tilt
           }));
           localStorage.setItem(SAVE_KEY_POL, JSON.stringify(userPols));
@@ -3716,6 +3874,7 @@
       }
 
       function restoreDecorationsLocal() {
+        if (hasDesktopPetBridge) return;
         try {
           const rawOrns = JSON.parse(localStorage.getItem(SAVE_KEY_ORN) || '[]');
           rawOrns.forEach(item => {
@@ -3729,9 +3888,9 @@
             });
           });
           const rawPols = JSON.parse(localStorage.getItem(SAVE_KEY_POL) || '[]');
-          if (rawPols.length > 0) {
+          if (rawPols.length > 0 && !hasDesktopPetBridge) {
             photoFrames = [];
-            rawPols.forEach((item, idx) => {
+            rawPols.forEach((item) => {
               appendPolaroidAt3D(item.url, item.caption, item.tx, item.ty, item.tz, false);
             });
           }
@@ -3739,27 +3898,22 @@
       }
 
       function appendPolaroidAt3D(dataUrl, caption, tx, ty, tz, animateFlash = true) {
-        // Clear placeholder art cards on first real user drop so user's own Polaroids shine!
         if (animateFlash && photoFrames.length > 0 && photoFrames.every(p => !p.isUserDropped)) {
           photoFrames = [];
         }
         const idx = photoFrames.length;
         const img = new Image();
         img.src = dataUrl;
-        const sx = Math.cos(idx * 1.1) * 320;
-        const sy = Math.sin(idx * 1.7) * 140;
-        const sz = -135 + (idx % 3) * 38;
+        const sc = computeScatterCoords(idx, Math.max(6, idx + 1));
         photoFrames.push({
           img,
           url: dataUrl,
           dataUrl,
           isUserDropped: true,
-          caption: caption || '圣诞回忆 ♥',
+          caption: cleanDisplayCaption(caption) || '圣诞回忆 ♥',
           tx, ty, tz,
-          sx, sy, sz,
-          msx: Math.sin(idx * 1.5) * 110,
-          msy: -220 + (idx % 6) * 75,
-          msz: -110,
+          sx: sc.sx, sy: sc.sy, sz: sc.sz,
+          msx: sc.msx, msy: sc.msy, msz: sc.msz,
           tilt: rand(-0.09, 0.09),
           flashAlpha: animateFlash ? 0.96 : 0,
           devPop: animateFlash ? 1.35 : 1.0,
@@ -3793,7 +3947,7 @@
       }
 
       async function dropImageFilesOntoTree(fileList, clientX, clientY) {
-        const files = Array.from(fileList).filter(f => f.type && f.type.startsWith('image/')).slice(0, 12);
+        const files = Array.from(fileList).filter(f => f.type && f.type.startsWith('image/')).slice(0, 24);
         if (!files.length) return;
         const baseSlot = screenPointToTree3D(clientX, clientY);
         for (let i = 0; i < files.length; i++) {
@@ -3817,7 +3971,6 @@
           : `📸 咔嚓！已将 ${files.length} 张拍立得相纸挂上圣诞树`, 3500);
       }
 
-      // Wire OS File Drag & Drop across entire window
       window.addEventListener('dragenter', (e) => {
         e.preventDefault();
         isFileHovering = true;
@@ -3846,13 +3999,11 @@
         }
       });
 
-      // Clipboard Ctrl+V image paste onto tree
       window.addEventListener('paste', (e) => {
         if (!e.clipboardData || !e.clipboardData.files || !e.clipboardData.files.length) return;
         dropImageFilesOntoTree(e.clipboardData.files, state.width * 0.5, state.height * 0.45);
       });
 
-      // Intercept pointerdown in capture phase for catching Falling Ornaments & Re-Dragging Polaroids
       function hitTestOrnamentAt(x, y) {
         for (let i = ornaments.length - 1; i >= 0; i--) {
           const o = ornaments[i];
@@ -3881,7 +4032,6 @@
           hitOrn.popScale = 1.25;
           return;
         }
-        // Check front Polaroid for potential re-drag vs click-to-zoom
         if (state.scatter < 0.2 && photoFrames.length > 0) {
           const frontFirst = photoFrames.slice().sort((a, b) => (a.depth || 9999) - (b.depth || 9999));
           for (let i = 0; i < frontFirst.length; i++) {
@@ -3964,7 +4114,6 @@
       ovCanvas.addEventListener('pointerup', finishCustomDrag, true);
       ovCanvas.addEventListener('pointercancel', finishCustomDrag, true);
 
-      // Sync caption input & delete button in modal
       if (modalCaptionInput) {
         modalCaptionInput.addEventListener('input', () => {
           const cur = photoFrames[activePhotoIdx];
@@ -3992,12 +4141,17 @@
         });
       }
 
+      // Immediately probe Desktop Pet sync bridge right on boot + hot-watch every 1.6s!
       setTimeout(() => {
-        restoreDecorationsLocal();
+        probeDesktopSyncScript();
+        setTimeout(() => {
+          if (!hasDesktopPetBridge) restoreDecorationsLocal();
+        }, 180);
+        setInterval(probeDesktopSyncScript, 1600);
         spawnFallingOrnament(-30);
         spawnFallingOrnament(-120);
         spawnFallingOrnament(-210);
-      }, 450);
+      }, 60);
 
       window.__treeDemo = {
         enableManual() { state.manualMode = true; },

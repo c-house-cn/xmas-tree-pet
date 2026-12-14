@@ -15,7 +15,7 @@ namespace XmasTreePet
             string tempDir = Path.Combine(Path.GetTempPath(), "XmasTreePet_SelfTest_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(tempDir);
 
-            TreeStorage storage = new TreeStorage();
+            TreeStorage storage = new TreeStorage(tempDir);
             List<PolaroidItem> polaroids = new List<PolaroidItem>();
             List<OrnamentItem> ornaments = new List<OrnamentItem>();
             List<SparkleParticle> sparkles = new List<SparkleParticle>();
@@ -240,7 +240,9 @@ namespace XmasTreePet
 
         public static int RunEndToEndIntegrationVerify(string testPhotosDir)
         {
-            TreeStorage storage = new TreeStorage();
+            string tempDir = Path.Combine(Path.GetTempPath(), "XmasTreePet_Verify_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tempDir);
+            TreeStorage storage = new TreeStorage(tempDir);
             try { if (File.Exists(storage.StateFilePath)) File.Delete(storage.StateFilePath); } catch { }
 
             SoundFxEngine sound = new SoundFxEngine(storage.BaseDir);
