@@ -220,7 +220,6 @@ namespace XmasTreePet
             out double outHNorm,
             out double outFrontAngleOffset)
         {
-            EnsureThemeBrushLut(theme);
             double treeH = BaseTreeHeight * scale;
             double treeR = BaseTreeRadius * scale;
             double topY = baseY - treeH;
