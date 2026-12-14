@@ -1,0 +1,6 @@
+dist/TreeData/
+TreeData/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
