@@ -80,6 +80,42 @@ namespace XmasTreePet
         private static readonly Brush TrunkBrush = MakeLinear(Color.FromRgb(112, 72, 42), Color.FromRgb(68, 42, 24));
         private static readonly Brush SnowMoundBrush = MakeLinear(Color.FromRgb(252, 254, 255), Color.FromRgb(216, 230, 244));
 
+        private ThemePalette _cachedTheme;
+        private Brush[,] _cachedBulbGlowLut;
+        private static readonly Brush[] BulbCoreLut = BuildBulbCoreLut();
+
+        private static Brush[] BuildBulbCoreLut()
+        {
+            Brush[] arr = new Brush[5];
+            for (int p = 0; p < 5; p++)
+            {
+                double pulse = 0.32 + p * 0.17;
+                arr[p] = MakeSolid(Color.FromArgb((byte)(245 * pulse), 255, 252, 238));
+            }
+            return arr;
+        }
+
+        private void EnsureThemeBrushLut(ThemePalette theme)
+        {
+            if (_cachedTheme == theme && _cachedBulbGlowLut != null) return;
+            _cachedTheme = theme;
+            int nCols = theme.BulbColors.Length;
+            _cachedBulbGlowLut = new Brush[nCols, 5];
+            for (int c = 0; c < nCols; c++)
+            {
+                Color col = theme.BulbColors[c];
+                for (int p = 0; p < 5; p++)
+                {
+                    double pulse = 0.32 + p * 0.17;
+                    RadialGradientBrush rg = new RadialGradientBrush(
+                        Color.FromArgb((byte)(165 * pulse), col.R, col.G, col.B),
+                        Color.FromArgb(0, col.R, col.G, col.B));
+                    rg.Freeze();
+                    _cachedBulbGlowLut[c, p] = rg;
+                }
+            }
+        }
+
         public Tree3DRenderer()
         {
             BuildProceduralTreeGeometry();
@@ -184,6 +220,7 @@ namespace XmasTreePet
             out double outHNorm,
             out double outFrontAngleOffset)
         {
+            EnsureThemeBrushLut(theme);
             double treeH = BaseTreeHeight * scale;
             double treeR = BaseTreeRadius * scale;
             double topY = baseY - treeH;
@@ -247,6 +284,7 @@ namespace XmasTreePet
             out Rect outBasePedestalRect,
             out Rect outTopperRect)
         {
+            EnsureThemeBrushLut(theme);
             double treeH = BaseTreeHeight * scale;
             double treeR = BaseTreeRadius * scale;
             double topY = baseY - treeH;
@@ -494,16 +532,13 @@ namespace XmasTreePet
                     case RenderItemKind.GarlandBulb:
                         {
                             GarlandBulb3D b = _bulbs[it.NodeIndex];
-                            Color c = theme.BulbColors[b.ColorIndex % theme.BulbColors.Length];
+                            int cIdx = b.ColorIndex % theme.BulbColors.Length;
                             double pulse = 0.52 + 0.48 * Math.Sin(timeSec * 3.1 + b.Phase);
+                            int pBin = Math.Max(0, Math.Min(4, (int)((pulse - 0.04) * 5.0)));
                             double br = (b.IsPrimaryHelix ? 4.2 : 3.4) * scale * it.PerspScale;
 
-                            RadialGradientBrush glow = new RadialGradientBrush(
-                                Color.FromArgb((byte)(165 * pulse), c.R, c.G, c.B),
-                                Color.FromArgb(0, c.R, c.G, c.B));
-                            dc.DrawEllipse(glow, null, new Point(it.ScreenX, it.ScreenY), br * 2.5, br * 2.5);
-                            dc.DrawEllipse(MakeSolid(Color.FromArgb((byte)(245 * pulse), 255, 252, 238)), null,
-                                new Point(it.ScreenX, it.ScreenY), br * 0.68, br * 0.68);
+                            dc.DrawEllipse(_cachedBulbGlowLut[cIdx, pBin], null, new Point(it.ScreenX, it.ScreenY), br * 2.5, br * 2.5);
+                            dc.DrawEllipse(BulbCoreLut[pBin], null, new Point(it.ScreenX, it.ScreenY), br * 0.68, br * 0.68);
                             break;
                         }
                     case RenderItemKind.HungOrnament:

@@ -48,6 +48,40 @@ namespace XmasTreePet
             Color.FromRgb(255, 148, 212)
         };
         private static readonly Pen WirePen = BuildWirePen();
+        private static readonly Brush[,] FairyGlowLut = BuildFairyGlowLut();
+        private static readonly Brush[] FairyCoreLut = BuildFairyCoreLut();
+
+        private static Brush[,] BuildFairyGlowLut()
+        {
+            Brush[,] lut = new Brush[FairyColors.Length, 5];
+            for (int c = 0; c < FairyColors.Length; c++)
+            {
+                Color col = FairyColors[c];
+                for (int p = 0; p < 5; p++)
+                {
+                    double pulse = 0.35 + p * 0.16;
+                    RadialGradientBrush rg = new RadialGradientBrush(
+                        Color.FromArgb((byte)(125 * pulse), col.R, col.G, col.B),
+                        Color.FromArgb(0, col.R, col.G, col.B));
+                    rg.Freeze();
+                    lut[c, p] = rg;
+                }
+            }
+            return lut;
+        }
+
+        private static Brush[] BuildFairyCoreLut()
+        {
+            Brush[] lut = new Brush[5];
+            for (int p = 0; p < 5; p++)
+            {
+                double pulse = 0.35 + p * 0.16;
+                SolidColorBrush b = new SolidColorBrush(Color.FromArgb((byte)(230 * pulse), 255, 250, 238));
+                b.Freeze();
+                lut[p] = b;
+            }
+            return lut;
+        }
 
         private static Brush[] BuildFlakeBrushes()
         {
@@ -194,16 +228,12 @@ namespace XmasTreePet
                     double bx = x0 + (x1 - x0) * frac;
                     if (bx > Width - 8) continue;
                     double by = 2.0 + Math.Sin(frac * Math.PI) * 11.0 + 4.5;
-                    Color col = FairyColors[bulbIdx % FairyColors.Length];
+                    int cIdx = bulbIdx % FairyColors.Length;
                     double pulse = 0.58 + 0.42 * Math.Sin(now * 2.4 + bulbIdx * 1.15);
+                    int pBin = Math.Max(0, Math.Min(4, (int)((pulse - 0.16) * 5.5)));
 
-                    RadialGradientBrush glow = new RadialGradientBrush(
-                        Color.FromArgb((byte)(125 * pulse), col.R, col.G, col.B),
-                        Color.FromArgb(0, col.R, col.G, col.B));
-                    dc.DrawEllipse(glow, null, new Point(bx, by), 11.0, 11.0);
-
-                    SolidColorBrush core = new SolidColorBrush(Color.FromArgb((byte)(230 * pulse), 255, 250, 238));
-                    dc.DrawEllipse(core, null, new Point(bx, by), 3.2, 4.2);
+                    dc.DrawEllipse(FairyGlowLut[cIdx, pBin], null, new Point(bx, by), 11.0, 11.0);
+                    dc.DrawEllipse(FairyCoreLut[pBin], null, new Point(bx, by), 3.2, 4.2);
                     bulbIdx++;
                 }
             }

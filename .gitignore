@@ -5,3 +5,5 @@ TreeData/
 *.suo
 .DS_Store
 Thumbs.db
+
+*.log
